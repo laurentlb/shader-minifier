@@ -55,9 +55,12 @@ type Model(source: string, isPlaceholder: char -> bool) =
     let probability pos =
         let mutable p = 1. / 96. // number of printable characters
         for length in 0 .. contextLength pos do
-            let context = ngram (pos - length) (pos - 1)
-            let contextAndChar = ngram (pos - length) pos
-            p <- (float (count counts contextAndChar) + p) / (float (count contextCounts context) + 1.)
+            let n = float (count contextCounts (ngram (pos - length) (pos - 1))) // occurrences of the context
+            let m = float (count counts (ngram (pos - length) pos)) // occurrences of the context followed by the character
+            // Mix the estimate for this context (m/n) with the estimate from the shorter contexts (p).
+            // The more often the context was seen, the more we trust it: the weights are n and 1.
+            //   (m/n) * n/(n+1) + p * 1/(n+1) = (m+p) / (n+1)
+            p <- (m + p) / (n + 1.)
         p
 
     // Last position with a context that includes `pos`.
