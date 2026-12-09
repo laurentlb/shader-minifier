@@ -1,0 +1,17 @@
+#version 450
+
+uniform int v;
+out vec4 c;
+const ivec2 i=ivec2(1,5);
+void main()
+{
+  switch(v){
+    case 0:
+      const int m=i.y;
+      c=vec4(m);
+      break;
+    case m:
+      c=vec4(1);
+      break;
+  }
+}

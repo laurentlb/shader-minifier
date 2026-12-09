@@ -40,6 +40,10 @@ type Ident(name: string) =
     // Real identifiers cannot start with a digit, but the temporary ids of the rename pass are numbers.
     member this.IsUniqueId = System.Char.IsDigit this.Name[0]
 
+    // A Unicode character that represents the temporary id, when computing statistics on the text.
+    member this.Placeholder = char (1000 + int this.Name)
+    static member IsPlaceholder(c: char) = c >= char 1000
+
     interface System.IComparable with
         member this.CompareTo other =
             match other with
@@ -338,13 +342,15 @@ type MapEnv private = {
                 env, Jump (k, Option.map env.mapExpr e)
             | Verbatim _ | Directive _ as v -> env, v
             | Switch(e, cl) ->
-                let mapCase (l, sl) =
+                let mapCase (env: MapEnv) (l, sl) =
                     let l = match l with
                             | Case e -> Case (env.mapExpr e)
                             | Default -> Default
-                    let _, sl = env.foldList mapStmt' sl
-                    (l, sl)
-                env, Switch (env.mapExpr e, List.map mapCase cl)
+                    let env, sl = env.foldList mapStmt' sl
+                    env, (l, sl)
+                let e = env.mapExpr e
+                let _, cl = env.foldList mapCase cl
+                env, Switch(e, cl)
         let env, res = aux stmt
         let env = {env with blockLevel = blockLevel}
         env, env.fStmt env res
