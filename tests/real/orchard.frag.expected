@@ -272,8 +272,8 @@ void mainImage(out vec4 fragColour,vec2 fragCoord)
   
 #endif
 
-  vec3 rd=viewMat(uv.y+sin(time*.5)*.4,uv.x+time*.5)*normalize(vec3(0,0,1)),col=vec3(0),sky=mix(vec3(FOG_COLOUR),vec3(0,.4,.6),abs(rd.y));
-  float alpha=marchScene(camera,rd,fragCoord);
+  vec3 seedDir=viewMat(uv.y+sin(time*.5)*.4,uv.x+time*.5)*normalize(vec3(0,0,1)),col=vec3(0),sky=mix(vec3(FOG_COLOUR),vec3(0,.4,.6),abs(seedDir.y));
+  float alpha=marchScene(camera,seedDir,fragCoord);
   vec4 mat;
   if(alpha>0.)
     for(int i=0;i<spointer;i++)
@@ -290,18 +290,18 @@ void mainImage(out vec4 fragColour,vec2 fragCoord)
               leavesTexture(pos,nor):
               fruitTexture(pos,nor,float(matID-3));
         mat*=randomTint(pos);
-        nor=lighting(mat,pos,nor,rd,d);
+        nor=lighting(mat,pos,nor,seedDir,d);
         if(matID==3)
           nor=nor*.4+vec3(.15,.01,0);
         nor=mix(sky,nor,exp(-d*.01));
         col+=nor*stack[i].alpha;
       }
-  vec4 cc=getClouds(camera,rd);
-  sky=mix(sky+pow(max(dot(sunLight,rd),0.),20.)*SUN_COLOUR*.03,cc.xyz,cc.w);
+  vec4 cc=getClouds(camera,seedDir);
+  sky=mix(sky+pow(max(dot(sunLight,seedDir),0.),20.)*SUN_COLOUR*.03,cc.xyz,cc.w);
   col+=sky*(1.-alpha);
   float d=stack[0].dist;
-  col+=floatingSeeds(camera,rd,d);
-  col=clamp(col+pow(max(dot(sunLight,rd),0.),6.)*SUN_COLOUR*.2,0.,1.);
+  col+=floatingSeeds(camera,seedDir,d);
+  col=clamp(col+pow(max(dot(sunLight,seedDir),0.),6.)*SUN_COLOUR*.2,0.,1.);
   col=col*col*(3.-2.*col);
   vec2 q=fragCoord/iResolution.xy;
   col=col*(.3+.7*pow(90.*q.x*q.y*(1.-q.x)*(1.-q.y),.5))*smoothstep(0.,5.,time);

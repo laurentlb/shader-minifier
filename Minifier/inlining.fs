@@ -10,6 +10,17 @@ let private isTrivialExpr = function // "trivial" means "small enough to inline 
     | Float _ -> true
     | _ -> false
 
+// The expression that replaces the variable `vd` initialized with `init`, or None when inlining
+// would lose an implicit conversion, e.g. `float x = n;` with an int `n`: `x/2` is not `n/2`.
+let inlinedValue (vd: VarDecl) init =
+    match Typer.ofVarDecl vd, init with
+    | Typer.Ty.Scalar Typer.Prim.Float, Int (i, "") -> Some (Float (decimal i, ""))
+    | Typer.Ty.Scalar Typer.Prim.UInt, Int (i, "") -> Some (Int (i, "u"))
+    | (Typer.Ty.Scalar (Typer.Prim.Float | Typer.Prim.UInt | Typer.Prim.Double)
+      | Typer.Ty.Vector ((Typer.Prim.Float | Typer.Prim.UInt | Typer.Prim.Double), _)) as declTy, _ ->
+        if Typer.typeOf init = declTy then Some init else None
+    | _ -> Some init // no implicit conversion to other types
+
 type VariableInlining(options: Options.Options) =
 
     // Return the list of variables used in the statements, with the number of references.
@@ -82,8 +93,9 @@ type VariableInlining(options: Options.Options) =
                 let decl = varDecl.decl
                 // An initializer list like `{1.,2.}` is only valid in a declaration, it can't be inlined elsewhere.
                 let isInitializerList = match decl.init with Some (VectorExp _) -> true | _ -> false
+                let keepsType = decl.init |> Option.forall (inlinedValue varDecl >> Option.isSome)
                 match localReferences.TryGetValue(varDecl), allReferences.TryGetValue(varDecl) with
-                | (_, 1), (_, 1) when isConst && decl.init <> None && not isInitializerList ->
+                | (_, 1), (_, 1) when isConst && decl.init <> None && not isInitializerList && keepsType ->
                     options.trace(TraceKind.Inline, ident.Loc, $"inlining local variable '{Printer.debugIdent ident}' because it's safe to inline (const) and used only once")
                     ident.ToBeInlined <- true
                 | (_, 0), (_, 0) ->
@@ -130,7 +142,7 @@ type VariableInlining(options: Options.Options) =
                         // Top-level values are special, in particular in HLSL. Keep them for now.
                         // Never-written locals without init might be unused, but we don't know for sure here. Let safe inlining handle them.
                     | Some init ->
-                        if isSimpleEnoughToInline init then
+                        if isSimpleEnoughToInline init && (inlinedValue def.name.VarDecl.Value init).IsSome then
                             // Never-written locals and globals are inlined when their value is "simple enough".
                             // This can increase non-compressed size but decreases compressed size.
                             let varKind = match level with Level.TopLevel -> "global" | Level.InFunc -> "local"

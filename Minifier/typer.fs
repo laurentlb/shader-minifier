@@ -57,7 +57,7 @@ let private ofType (ty: Type) =
     | TypeName name when ty.arraySizes.IsEmpty -> ofTypeName name.Name
     | _ -> Ty.Unknown
 
-let private ofVarDecl (vd: VarDecl) =
+let ofVarDecl (vd: VarDecl) =
     if vd.decl.sizes.IsEmpty then ofType vd.ty else Ty.Unknown
 
 // The type that both operands are converted to, e.g. float for an int and a float.
