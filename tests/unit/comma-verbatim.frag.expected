@@ -8,7 +8,8 @@ void main()
 
   a=(u,a * 2.
     );
-  o=vec4(a,(u,a * 2.
-    ),(u,a * 2.
-    ),0);
+  float b=(u,a * 2.
+    ),c=(u,a * 2.
+    );
+  o=vec4(a,b,c,0);
 }

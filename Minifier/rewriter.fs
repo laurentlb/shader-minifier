@@ -380,7 +380,7 @@ type private RewriterImpl(options: Options.Options, optimizationPass: Optimizati
             match vd.decl.init with
             | Some init ->
                 didInline.Value <- true
-                init |> env.mapExpr
+                Inlining.inlinedValue vd init |> Option.defaultValue init |> env.mapExpr
             | _ -> e
 
         | FunCall(Var var, [e; Number 1.M]) when var.Name = "pow" -> e // pow(x, 1.)  ->  x

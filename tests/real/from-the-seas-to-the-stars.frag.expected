@@ -41,7 +41,7 @@ uvec2 encrypt(uvec2 v)
   k[2]=2911926141;
   k[3]=2123724318;
   for(uint i=0;i<4;++i)
-    sum+=2654435769,v.x+=(v.y<<4)+k[0]^v.y+sum^(v.y>>5)+k[1],v.y+=(v.x<<4)+k[2]^v.x+sum^(v.x>>5)+k[3];
+    sum+=2654435769u,v.x+=(v.y<<4)+k[0]^v.y+sum^(v.y>>5)+k[1],v.y+=(v.x<<4)+k[2]^v.x+sum^(v.x>>5)+k[3];
   return v;
 }
 mat2 rotmat(float a)
