@@ -104,6 +104,8 @@ let sameTypeAsFirstArgFunctions = trigonometryFunctions + set [
     "abs"; "ceil"; "clamp"; "cross"; "dFdx"; "dFdy"; "exp"; "exp2"; "faceforward"; "floor"; "fma";
     "fract"; "fwidth"; "inversesqrt"; "log"; "log2"; "max"; "min"; "mix"; "mod"; "modf"; "normalize";
     "pow"; "reflect"; "refract"; "round"; "roundEven"; "sign"; "sqrt"; "trunc"]
+// Builtin functions with overloads for int and uint, e.g. max(int, int).
+let intOverloadFunctions = set ["abs"; "clamp"; "max"; "min"; "sign"]
 // Builtin functions that return the type of their last argument, e.g. step(float, vec3) returns a vec3.
 let sameTypeAsLastArgFunctions = set ["smoothstep"; "step"]
 // Builtin functions that return a scalar, e.g. length(vec3) returns a float.

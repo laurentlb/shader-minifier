@@ -98,3 +98,22 @@ void typed_calls(inout vec3 p, inout vec3 q, inout vec3 r, inout vec3 s, inout v
 	s = vec3(t) * s; // s*=vec3(t)
 	u = sin(1) * u; // not simplified: the type of sin(1) is unknown (the int is converted to float)
 }
+
+float noise(ivec3 i) { return float(i.x); }
+
+void typed_operators(inout vec3 p, inout vec3 q, inout vec3 r, inout vec3 s, inout vec3 t, inout vec3 u,
+                     vec3 v, ivec3 i, int n, uint k, float f, bool b)
+{
+	p = (b ? v : p) * p; // p*=b?v:p
+	q = noise(i) * q; // q*=noise(i): user function with the same name as a builtin
+	r = (n * 2.) * r; // r*=n*2.: the int is converted to float
+	s = max(n, 2.) * s; // s*=max(n,2.)
+	t = max(k, 1u) * t; // t*=max(k,1u)
+	u = (n, f) * u; // u*=(n,f)
+}
+
+void typed_textures(inout vec3 p, inout vec3 q, sampler2D t, sampler2DShadow d, vec2 uv)
+{
+	p = texture(t, uv).xyz * p; // p*=texture(t,uv).xyz
+	q = texture(d, vec3(uv, 0)) * q; // not simplified: shadow samplers are not typed
+}
