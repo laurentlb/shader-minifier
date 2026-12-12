@@ -17,7 +17,8 @@ type Ty =
     | Unknown
     | Scalar of Prim
     | Vector of Prim * size: int
-    // TODO: Matrix, Array, Struct, and opaque types (samplers...).
+    | Sampler of Prim // the type of the texels, e.g. Int for isampler2D. Not shadow samplers.
+    // TODO: Matrix, Array, Struct, and other opaque types.
 
     member this.isScalar =
         match this with
@@ -46,6 +47,9 @@ let private ofTypeName = function
         | "u" -> Ty.Vector (Prim.UInt, size)
         | "d" -> Ty.Vector (Prim.Double, size)
         | _ -> Ty.Unknown
+    | name when name.StartsWith "sampler" && not (name.Contains "Shadow") -> Ty.Sampler Prim.Float
+    | name when name.StartsWith "isampler" -> Ty.Sampler Prim.Int
+    | name when name.StartsWith "usampler" -> Ty.Sampler Prim.UInt
     | _ -> Ty.Unknown
 
 let private ofType (ty: Type) =
@@ -56,6 +60,18 @@ let private ofType (ty: Type) =
 let private ofVarDecl (vd: VarDecl) =
     if vd.decl.sizes.IsEmpty then ofType vd.ty else Ty.Unknown
 
+// The type that both operands are converted to, e.g. float for an int and a float.
+let private commonPrim p1 p2 =
+    let rank = function
+        | Prim.Int -> Some 0
+        | Prim.UInt -> Some 1
+        | Prim.Float -> Some 2
+        | Prim.Double -> Some 3
+        | Prim.Bool -> None
+    match rank p1, rank p2 with
+    | Some r1, Some r2 -> Some (if r1 >= r2 then p1 else p2)
+    | _ -> None
+
 // Matches a float or double type, scalar or vector.
 // Builtin function calls are typed only when their arguments match this pattern:
 // with an int argument, the result can be a float, e.g. `sin(1)`.
@@ -64,10 +80,21 @@ let private (|FloatingPoint|_|) = function
     | _ -> None
 
 // Type of a call to a builtin function or constructor, given the types of its arguments.
-// TODO: matrix functions, texture functions, functions returning bool vectors.
+// TODO: matrix functions, functions returning bool vectors.
 let private ofBuiltinCall name (argTypes: Ty list) =
     match argTypes with
     | _ when Builtin.castFunctions.Contains name -> ofTypeName name // constructor, e.g. vec3(...)
+    | Ty.Sampler prim :: _ when Builtin.textureFunctions.Contains name -> Ty.Vector (prim, 4)
+    // Functions with int overloads, e.g. max(int, int) is an int, max(int, float) a float.
+    | (Ty.Scalar prim | Ty.Vector (prim, _)) as first :: rest when Builtin.intOverloadFunctions.Contains name ->
+        let common = rest |> List.fold (fun acc ty ->
+            match acc, ty with
+            | Some p1, (Ty.Scalar p2 | Ty.Vector (p2, _)) -> commonPrim p1 p2
+            | _ -> None) (Some prim)
+        match common, first with
+        | Some p, Ty.Scalar _ -> Ty.Scalar p
+        | Some p, Ty.Vector (_, size) -> Ty.Vector (p, size)
+        | _ -> Ty.Unknown
     | FloatingPoint ty :: _ when Builtin.sameTypeAsFirstArgFunctions.Contains name -> ty
     | _ when Builtin.sameTypeAsLastArgFunctions.Contains name ->
         match List.tryLast argTypes with
@@ -83,14 +110,16 @@ let private ofSwizzle (ty: Ty) (field: string) =
         if field.Length = 1 then Ty.Scalar prim else Ty.Vector (prim, field.Length)
     | _ -> Ty.Unknown // TODO: struct fields, swizzles on scalars
 
-// Type of `e1 op e2`, for an arithmetic operator.
+// Type of `e1 op e2`, for an arithmetic operator, e.g. vec3 for `2 * v` with a vec3 `v`.
 let private ofArithmetic t1 t2 =
     match t1, t2 with
-    | Ty.Scalar p1, Ty.Scalar p2 when p1 = p2 -> t1
-    | Ty.Scalar p1, Ty.Vector (p2, _) when p1 = p2 -> t2
-    | Ty.Vector (p1, _), Ty.Scalar p2 when p1 = p2 -> t1
-    | Ty.Vector _, Ty.Vector _ when t1 = t2 -> t1
-    | _ -> Ty.Unknown // TODO: implicit conversions, matrices
+    | Ty.Scalar p1, Ty.Scalar p2 -> commonPrim p1 p2 |> Option.map Ty.Scalar
+    | Ty.Scalar p1, Ty.Vector (p2, size)
+    | Ty.Vector (p1, size), Ty.Scalar p2 -> commonPrim p1 p2 |> Option.map (fun p -> Ty.Vector (p, size))
+    | Ty.Vector (p1, size1), Ty.Vector (p2, size2) when size1 = size2 ->
+        commonPrim p1 p2 |> Option.map (fun p -> Ty.Vector (p, size1))
+    | _ -> None // TODO: matrices
+    |> Option.defaultValue Ty.Unknown
 
 let rec typeOf = function
     | Int (_, "") -> Ty.Scalar Prim.Int
@@ -100,12 +129,19 @@ let rec typeOf = function
     | ResolvedVariableUse (_, vd) -> ofVarDecl vd
     | Dot (e, field) -> ofSwizzle (typeOf e) field.Name
     | FunCall (Op ("-" | "+"), [e]) -> typeOf e
+    | FunCall (Op ",", [_; e]) -> typeOf e
+    | FunCall (Op "?:", [_; e1; e2]) ->
+        let ty = typeOf e1
+        if ty = typeOf e2 then ty else Ty.Unknown
     | FunCall (Op ("+" | "-" | "*" | "/"), [e1; e2]) -> ofArithmetic (typeOf e1) (typeOf e2)
     | FunCall (Var f, args) ->
+        let argTypes = List.map typeOf args
         match f.Declaration with
-        // An overload of a builtin function may not be the function that's called.
+        // A builtin overload may be called instead, unless the parameter types match exactly.
         | Declaration.UserFunction fd when not (Builtin.builtinFunctions.Contains f.Name) -> ofType fd.funcType.retType
-        | Declaration.BuiltinFunction -> ofBuiltinCall f.Name (List.map typeOf args)
+        | Declaration.UserFunction fd when not (List.contains Ty.Unknown argTypes)
+                && argTypes = [for ty, _ in fd.funcType.args -> ofType ty] -> ofType fd.funcType.retType
+        | Declaration.BuiltinFunction -> ofBuiltinCall f.Name argTypes
         | _ -> Ty.Unknown // e.g. overloaded functions
     // TODO: other operators, struct constructors, subscripts, bool literals, half and long suffixes.
     | _ -> Ty.Unknown
