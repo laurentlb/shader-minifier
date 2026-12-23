@@ -4,11 +4,13 @@ open System.Collections.Generic
 open Ast
 open Analyzer
 
-type Signature = {
-    str: string
-}
-with
-    static member Create(args: Decl list) = { str = String.concat "," [for ty, _ in args -> ty.name.ToString()] }
+type Signature =
+    | HlslArity of int
+    | GlslTypes of string list
+    static member Create(hlsl, args: Decl list) =
+        // HLSL implicit conversions can redirect a call to an unrelated overload with the same arity.
+        if hlsl then HlslArity args.Length
+        else GlslTypes [for ty, _ in args -> ty.name.ToString()]
 
 let private renList env fct li =
     let mutable env = env
@@ -326,7 +328,7 @@ type private RenamerVisitor(options: Options.Options, funSignatures: Map<string,
                 let signatures =
                     match funSignatures.TryFind f.fName.Name with
                     | Some signatures -> signatures
-                    | None -> Set.singleton (Signature.Create f.args)
+                    | None -> Set.singleton (Signature.Create(options.hlsl, f.args))
                 let newEnv = renFunctionWithOverloading env signatures f.fName
                 if f.isExternal(options) then export env ExportPrefix.HlslFunction f.fName
                 newEnv
@@ -476,7 +478,7 @@ type private RenamerImpl(options: Options.Options) =
             [for shader in shaders do
                 for tl in shader.code do
                     match tl with
-                    | Function (ft, _) -> yield ft.fName.Name, Signature.Create ft.args
+                    | Function (ft, _) -> yield ft.fName.Name, Signature.Create(options.hlsl, ft.args)
                     | _ -> ()]
             |> List.groupBy fst
             |> List.map (fun (name, sigs) -> name, sigs |> List.map snd |> set)
