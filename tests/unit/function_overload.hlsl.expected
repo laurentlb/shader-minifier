@@ -1,0 +1,20 @@
+float d(float d,float t)
+{
+  return d+t;
+}
+float d(float2 d,float2 t)
+{
+  return dot(d,t);
+}
+uint t(uint d,uint t)
+{
+  return d*t;
+}
+float d(float t)
+{
+  return t*t;
+}
+float4 main(float u:TEXCOORD0):SV_Target
+{
+  return d(u,5)+d(u.xx,u.xx)+t(3u,4u)+d(u);
+}
